@@ -1,0 +1,60 @@
+name: Build Windows boringfail
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-2025
+    steps:
+      - name: Clone mitmproxy and merge boringfail PR #8731
+        shell: bash
+        run: |
+          git clone https://github.com/mitmproxy/mitmproxy.git src
+          cd src
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git fetch origin +pull/8731/head:pr-8731
+          git switch -C boringfail-local origin/main
+          git merge --no-edit pr-8731
+          git log --oneline -3
+
+      - name: Install uv
+        shell: pwsh
+        run: |
+          pip install uv
+          uv --version
+
+      - name: Sync dependencies and install mitmproxy (non-editable, as upstream CI)
+        shell: pwsh
+        working-directory: src
+        run: |
+          uv sync --frozen
+          uv pip install .
+
+      - name: Build standalone Windows exes
+        shell: pwsh
+        working-directory: src
+        env:
+          BUILD_VERSION: boringfail-8731
+        run: |
+          $env:PATH = "$PWD\.venv\Scripts;$env:PATH"
+          .\.venv\Scripts\python.exe -u release\build.py standalone-binaries
+
+      - name: Verify boringfail flag in exe
+        shell: pwsh
+        working-directory: src
+        run: |
+          $help = & .\release\build\pyinstaller\out\mitmdump.exe --help
+          if (-not ($help -match "boringfail")) { throw "boringfail flag NOT found" }
+          & .\release\build\pyinstaller\out\mitmdump.exe --version
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mitmproxy-boringfail-windows-x86_64
+          path: src/release/dist
