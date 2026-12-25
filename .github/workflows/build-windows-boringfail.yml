@@ -37,24 +37,23 @@ jobs:
           uv sync --frozen
           uv pip install .
 
-      - name: Build standalone Windows exes
+      - name: Build onedir Windows exes (no temp extraction at runtime)
         shell: pwsh
-        working-directory: src
-        env:
-          BUILD_VERSION: boringfail-8731
+        working-directory: src/release/specs
         run: |
-          $env:PATH = "$PWD\.venv\Scripts;$env:PATH"
-          .\.venv\Scripts\python.exe -u release\build.py standalone-binaries
+          $env:PATH = "$PWD\..\..\.venv\Scripts;$env:PATH"
+          ..\..\.venv\Scripts\pyinstaller.exe --clean --workpath ..\build\pyinstaller\temp --distpath ..\build\pyinstaller\out onedir.spec
 
       - name: Verify boringfail flag in exe
         shell: pwsh
         working-directory: src
         run: |
-          $help = & .\release\build\pyinstaller\out\mitmdump.exe --help
+          $help = & .\release\build\pyinstaller\out\onedir\mitmdump.exe --help
           if (-not ($help -match "boringfail")) { throw "boringfail flag NOT found" }
-          & .\release\build\pyinstaller\out\mitmdump.exe --version
+          & .\release\build\pyinstaller\out\onedir\mitmdump.exe --version
+          & .\release\build\pyinstaller\out\onedir\mitmweb.exe --version
 
       - uses: actions/upload-artifact@v4
         with:
-          name: mitmproxy-boringfail-windows-x86_64
-          path: src/release/dist
+          name: mitmproxy-boringfail-windows-onedir
+          path: src/release/build/pyinstaller/out/onedir
